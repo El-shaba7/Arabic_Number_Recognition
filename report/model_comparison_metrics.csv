@@ -1,0 +1,3 @@
+Model,Test Accuracy (%),Macro Precision (%),Macro Recall (%),Macro F1-Score (%),Parameters,Model Size (MB),Inference Time (ms/img)
+CustomArabicCNN (Scratch),99.3066,99.3092,99.3074,99.3078,"437,738",1.69,1.7364
+ResNet18 (Transfer Learning),99.4056,99.4079,99.4061,99.4065,"11,181,642",42.73,14.6573
