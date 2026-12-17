@@ -125,8 +125,8 @@ Arabic_Number_Recognition/
 
 ### 1. Clone the Repository
 ```bash
-git clone [https://github.com/](https://github.com/)<your-username>/<your-repo-name>.git
-cd <your-repo-name>
+git clone https://github.com/El-shaba7/Arabic_Number_Recognition.git
+cd Arabic_Number_Recognition
 ```
 
 ### 2. Install Dependencies

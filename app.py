@@ -293,13 +293,13 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 def load_models():
     custom_model = CustomArabicCNN(num_classes=10).to(DEVICE)
     custom_model.load_state_dict(
-        torch.load(MODELS_DIR / "custom_cnn_best.pth", map_location=DEVICE)
+        torch.load(MODELS_DIR / "custom_cnn_best.pth", map_location=DEVICE, weights_only=True)
     )
     custom_model.eval()
 
     resnet_model = get_transfer_model(num_classes=10, pretrained=False).to(DEVICE)
     resnet_model.load_state_dict(
-        torch.load(MODELS_DIR / "resnet18_best.pth", map_location=DEVICE)
+        torch.load(MODELS_DIR / "resnet18_best.pth", map_location=DEVICE, weights_only=True)
     )
     resnet_model.eval()
     return custom_model, resnet_model
@@ -352,7 +352,7 @@ with st.sidebar:
 
     st.divider()
     st.markdown("### ✂️ OpenCV Segmentation")
-    min_area = st.slider("Min Contour Area (Noise Filter)", 20, 400, 80, step=10)
+    min_area = st.slider("Min Contour Area (Noise Filter)", 20, 400, 50, step=10)
     pad_ratio = st.slider("Digit Padding Ratio", 0.10, 0.60, 0.25, step=0.05)
 
     st.divider()

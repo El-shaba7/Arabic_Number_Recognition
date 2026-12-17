@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Arabic-Indic Handwritten Number Recognition — Technical Report</title>
+<script>
+  window.MathJax = {
+    tex: {
+      inlineMath: [['$', '$'], ['\\(', '\\)']],
+      displayMath: [['$$', '$$'], ['\\[', '\\]']]
+    },
+    svg: { fontCache: 'global' }
+  };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+<style>
+  :root {
+    --bg-0: #050814;
+    --bg-1: #0b132b;
+    --bg-2: #0f172a;
+    --card: rgba(15, 23, 42, 0.86);
+    --card-border: rgba(56, 189, 248, 0.25);
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --violet: #a78bfa;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --subtle: #cbd5e1;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 15% 15%, #0c1b33 0%, var(--bg-0) 65%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+  }
+
+  .deck {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  .slide {
+    position: absolute;
+    inset: 0;
+    padding: 36px 56px 64px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(30px) scale(0.99);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    overflow-y: auto;
+  }
+
+  .slide.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(0) scale(1);
+    z-index: 2;
+  }
+
+  /* Header Bar on Content Slides */
+  .slide-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+    flex-shrink: 0;
+  }
+
+  .slide-tag {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: var(--cyan);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+  }
+
+  .slide-title {
+    margin: 6px 0 0;
+    font-size: clamp(22px, 2.4vw, 31px);
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    color: #f8fafc;
+  }
+
+  .slide-num-badge {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    background: rgba(30, 41, 59, 0.7);
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+  }
+
+  /* Grids & Cards */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .grid-1-2 { display: grid; grid-template-columns: 1fr 1.45fr; gap: 18px; }
+  .grid-2-1 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  .card.emerald { border-color: rgba(52, 211, 153, 0.35); }
+  .card.violet { border-color: rgba(167, 139, 250, 0.35); }
+  .card.amber { border-color: rgba(251, 191, 36, 0.35); }
+
+  .card h3 {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--cyan);
+  }
+  .card.emerald h3 { color: var(--emerald); }
+  .card.violet h3 { color: var(--violet); }
+  .card.amber h3 { color: var(--amber); }
+
+  p { margin: 6px 0; color: var(--subtle); font-size: 14.5px; line-height: 1.55; }
+  ul, ol { margin: 6px 0; padding-left: 20px; color: var(--subtle); font-size: 14px; line-height: 1.55; }
+  li { margin: 5px 0; }
+  li strong { color: #f8fafc; }
+
+  code {
+    background: rgba(56, 189, 248, 0.12);
+    color: #7dd3fc;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 0.9em;
+  }
+
+  pre {
+    margin: 8px 0 0;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #060b16;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    color: #e2e8f0;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 12.5px;
+    line-height: 1.48;
+    overflow-x: auto;
+  }
+
+  /* KPI Boxes */
+  .kpi {
+    background: rgba(11, 19, 43, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+  .kpi-label {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+  }
+  .kpi-val {
+    font-size: 26px;
+    font-weight: 900;
+    color: var(--cyan);
+    margin: 4px 0 2px;
+  }
+  .kpi-sub { font-size: 12px; color: var(--muted); }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    margin-top: 6px;
+  }
+  th, td {
+    padding: 9px 12px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    text-align: left;
+  }
+  th {
+    background: rgba(56, 189, 248, 0.14);
+    color: #f8fafc;
+    font-weight: 700;
+  }
+  tr:nth-child(even) td { background: rgba(15, 23, 42, 0.55); }
+
+  /* Cover Slide */
+  .cover-wrap {
+    margin: auto 0;
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 28px;
+    align-items: center;
+  }
+  .cover-title {
+    font-size: clamp(32px, 3.8vw, 46px);
+    font-weight: 900;
+    line-height: 1.15;
+    margin: 12px 0;
+    background: linear-gradient(90deg, #f8fafc, #38bdf8, #34d399);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .arabic-strip {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 10px 22px;
+    border-radius: 12px;
+    background: rgba(6, 11, 22, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    color: var(--cyan);
+    font-size: 26px;
+    letter-spacing: 10px;
+    font-weight: 700;
+    direction: ltr;
+  }
+
+  /* Flow Diagram */
+  .flow-row {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    margin: 10px 0;
+  }
+  .flow-step {
+    flex: 1;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 12px;
+    padding: 14px;
+    position: relative;
+  }
+  .flow-arrow {
+    display: flex;
+    align-items: center;
+    color: var(--emerald);
+    font-size: 22px;
+    font-weight: 900;
+  }
+
+  /* Figures */
+  .fig-box {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 8px;
+    border: 2px solid rgba(56, 189, 248, 0.35);
+    text-align: center;
+  }
+  .fig-box img {
+    max-width: 100%;
+    max-height: 410px;
+    object-fit: contain;
+    border-radius: 6px;
+  }
+  .fig-caption {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  /* Math Box */
+  .math-card {
+    background: rgba(6, 11, 22, 0.88);
+    border: 1px solid rgba(167, 139, 250, 0.35);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .math-card h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: var(--violet);
+  }
+
+  /* Navigation HUD */
+  .hud {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 48px;
+    background: rgba(5, 8, 20, 0.9);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid rgba(56, 189, 248, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    z-index: 20;
+  }
+  .hud-left, .hud-right { display: flex; align-items: center; gap: 10px; }
+  .nav-btn {
+    background: rgba(30, 41, 59, 0.85);
+    color: #f8fafc;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s ease;
+  }
+  .nav-btn:hover { background: rgba(56, 189, 248, 0.25); }
+  .progress-wrap {
+    flex: 1;
+    max-width: 420px;
+    height: 6px;
+    background: rgba(148, 163, 184, 0.2);
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 0 18px;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--emerald));
+    width: 4%;
+    transition: width 0.3s ease;
+  }
+
+  /* Print-to-PDF Support */
+  @media print {
+    @page { size: landscape; margin: 10mm; }
+    html, body, .deck { height: auto; overflow: visible; background: #050814 !important; }
+    .hud { display: none !important; }
+    .slide {
+      position: relative !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+      transform: none !important;
+      page-break-after: always;
+      break-after: page;
+      min-height: 185mm;
+      padding: 20px 28px !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <!-- SLIDE 1: COVER -->
+  <section class="slide active" data-title="Cover">
+    <div class="cover-wrap">
+      <div>
+        <span class="slide-tag">Computer Vision and Graphics • Final Project Report</span>
+        <h1 class="cover-title">Arabic-Indic Handwritten Number Recognition</h1>
+        <p style="font-size:17px; color:#cbd5e1; max-width:620px;">
+          End-to-End Multi-Digit Computer Vision &amp; Deep Learning Pipeline
+        </p>
+        <div class="arabic-strip">٠ ١ ٢ ٣ ٤ ٥ ٦ ٧ ٨ ٩</div>
+
+        <div class="card emerald" style="margin-top:22px; max-width:540px;">
+          <h3>Supervised By</h3>
+          <p style="margin:3px 0; font-size:15px; color:#f8fafc;"><strong>Prof. Khaled Fathy</strong></p>
+          <p style="margin:3px 0; font-size:15px; color:#f8fafc;"><strong>Eng. Aya Alaa</strong></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Team Members</h3>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Student Name</th><th>Student ID</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td><strong>Mohamed Mahmoud Saleh</strong></td><td><code>4241115</code></td></tr>
+            <tr><td>2</td><td><strong>Mahmoud Mohamed Sayed</strong></td><td><code>4241144</code></td></tr>
+            <tr><td>3</td><td><strong>Amr Khaled Mohamed</strong></td><td><code>4241140</code></td></tr>
+            <tr><td>4</td><td><strong>Mahmoud Abdelraheem Mahmoud</strong></td><td><code>4241143</code></td></tr>
+            <tr><td>5</td><td><strong>Ahmed Zakaria Mahmoud</strong></td><td><code>4241106</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 2: TABLE OF CONTENTS -->
+  <section class="slide" data-title="Project Roadmap">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Navigation</span>
+        <h2 class="slide-title">Table of Contents &amp; Project Roadmap</h2>
+      </div>
+      <div class="slide-num-badge">Slide 2 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Part I — Foundations, Data &amp; Vision Pipeline</h3>
+        <ul>
+          <li><strong>Slides 3–5:</strong> Problem Statement, System Architecture &amp; Repository Layout</li>
+          <li><strong>Slides 6–7:</strong> MADBase + Custom Handwritten Dataset &amp; Leakage-Free Splitting</li>
+          <li><strong>Slides 8–9:</strong> OpenCV Preprocessing &amp; Multi-Digit Contour Segmentation</li>
+          <li><strong>Slide 10:</strong> Engineering Solutions — Arabic Zero (<code>٠</code>) &amp; Square Padding</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <h3>Part II — Deep Learning, Benchmarks &amp; Deployment</h3>
+        <ul>
+          <li><strong>Slides 11–13:</strong> <code>CustomArabicCNN</code>, <code>ResNet18</code> &amp; Mathematical Foundations</li>
+          <li><strong>Slides 14–15:</strong> Training Strategy, Hyperparameters &amp; Convergence Curves</li>
+          <li><strong>Slides 16–19:</strong> Benchmark Table, Confusion Matrices, Trade-Offs &amp; Decision Guide</li>
+          <li><strong>Slides 20–24:</strong> Streamlit App, Live Demo Results, Future Work &amp; Links</li>
+        </ul>
+      </div>
+    </div>
+    <div class="grid-4" style="margin-top:16px;">
+      <div class="kpi"><div class="kpi-label">Combined Dataset</div><div class="kpi-val">70,948</div><div class="kpi-sub">MADBase + 948 Custom</div></div>
+      <div class="kpi"><div class="kpi-label">Unseen Test Set</div><div class="kpi-val" style="color:var(--violet)">10,095</div><div class="kpi-sub">10,000 + 95 Custom</div></div>
+      <div class="kpi"><div class="kpi-label">Best Test Acc</div><div class="kpi-val" style="color:var(--emerald)">99.41%</div><div class="kpi-sub">ResNet18 Transfer</div></div>
+      <div class="kpi"><div class="kpi-label">Fastest CPU</div><div class="kpi-val" style="color:var(--amber)">1.74 ms</div><div class="kpi-sub">CustomArabicCNN</div></div>
+    </div>
+  </section>
+
+  <!-- SLIDE 3: PROBLEM STATEMENT -->
+  <section class="slide" data-title="Problem Statement">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Motivation</span>
+        <h2 class="slide-title">Problem Statement &amp; Motivation</h2>
+      </div>
+      <div class="slide-num-badge">Slide 3 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Why Isolated Digit Classification Is Not Enough</h3>
+        <ul>
+          <li>Standard benchmarks (like MNIST or raw MADBase) only classify pre-cropped <code>28×28</code> single digits.</li>
+          <li>Real-world documents — <strong>phone numbers, student IDs, years, and forms</strong> — contain variable-length multi-digit sequences on textured paper with lighting variations.</li>
+          <li>Arabic-Indic digits (<code>٠–٩</code>) differ structurally from Western digits, including tiny dot-shaped zeros (<code>٠</code>) and thin vertical strokes (<code>١</code>).</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <h3>Our Hybrid OpenCV + Deep Learning Solution</h3>
+        <ul>
+          <li><strong>Classical Computer Vision (OpenCV):</strong> Denoising, Otsu inverse binarization, morphological closing, and contour-based left-to-right digit extraction.</li>
+          <li><strong>Deep Learning Comparison:</strong> Fair evaluation of a lightweight <strong>Custom CNN from scratch</strong> vs. a fine-tuned <strong>ResNet18</strong> Transfer Learning model on the exact same pipeline.</li>
+          <li><strong>Interactive Deployment:</strong> Real-time Streamlit web application supporting Upload, Canvas Drawing, and Live Camera Capture.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card amber" style="margin-top:16px;">
+      <h3>Core Design Objective</h3>
+      <p>Recognize complete multi-digit Arabic-Indic numbers end-to-end while quantifying the <strong>Accuracy vs. Model Footprint vs. CPU Latency</strong> trade-off between custom architectures and pretrained backbones.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 4: SYSTEM ARCHITECTURE -->
+  <section class="slide" data-title="System Architecture">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Architecture</span>
+        <h2 class="slide-title">End-to-End System Architecture</h2>
+      </div>
+      <div class="slide-num-badge">Slide 4 / 24</div>
+    </div>
+    <div class="flow-row">
+      <div class="flow-step">
+        <span class="slide-tag">Stage 1</span>
+        <h3 style="color:var(--cyan); margin:8px 0 6px;">Input Acquisition</h3>
+        <p>Upload Image (PNG/JPG), Draw on Canvas (<code>st_canvas</code>), or Live Camera (<code>st.camera_input</code>).</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <span class="slide-tag">Stage 2</span>
+        <h3 style="color:var(--cyan); margin:8px 0 6px;">OpenCV Preprocessing</h3>
+        <p>BGR → Grayscale → <code>GaussianBlur(5×5)</code> → Otsu Inverse Threshold → <code>MORPH_CLOSE</code>.</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <span class="slide-tag">Stage 3</span>
+        <h3 style="color:var(--cyan); margin:8px 0 6px;">Digit Segmentation</h3>
+        <p><code>findContours</code> → Filter (<code>area ≥ min_area</code>, <code>h ≥ 4</code>) → Sort by <code>x</code> → Pad &amp; Resize <code>28×28</code>.</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step" style="border-color:rgba(52,211,153,0.5);">
+        <span class="slide-tag" style="color:var(--emerald); border-color:rgba(52,211,153,0.4);">Stage 4</span>
+        <h3 style="color:var(--emerald); margin:8px 0 6px;">Dual PyTorch Inference</h3>
+        <p><code>CustomArabicCNN</code> (<code>1×28×28</code>) or <code>ResNet18</code> (<code>3×64×64</code> RGB) + Softmax probabilities.</p>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step" style="border-color:rgba(167,139,250,0.5);">
+        <span class="slide-tag" style="color:var(--violet); border-color:rgba(167,139,250,0.4);">Stage 5</span>
+        <h3 style="color:var(--violet); margin:8px 0 6px;">Reconstruction</h3>
+        <p>Assemble ordered predictions into Arabic-Indic (<code>٠–٩</code>) &amp; Western (<code>0–9</code>) numbers.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px;">
+      <h3>Fairness Guarantee Across Both Models</h3>
+      <p>Both <code>CustomArabicCNN</code> and <code>ResNet18</code> receive the <strong>exact same segmented <code>28×28</code> binary crops</strong> from <code>src/segmentation.py</code>, ensuring that any accuracy or latency difference reflects purely the neural architecture and its input adapter.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 5: REPOSITORY STRUCTURE -->
+  <section class="slide" data-title="Repository Structure">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Codebase</span>
+        <h2 class="slide-title">Project Repository Structure</h2>
+      </div>
+      <div class="slide-num-badge">Slide 5 / 24</div>
+    </div>
+    <div class="grid-1-2">
+      <div class="card">
+        <h3>Modular Architecture</h3>
+        <ul>
+          <li><code>src/</code> — Reusable PyTorch models &amp; OpenCV computer vision utilities.</li>
+          <li><code>notebooks/</code> — Reproducible 4-stage pipeline from data prep to evaluation.</li>
+          <li><code>models/</code> — Saved best validation checkpoints (<code>.pth</code>).</li>
+          <li><code>report/</code> — Exported metrics CSV, plots, and this presentation.</li>
+          <li><code>data/</code> — Raw MADBase CSVs, scanned sheets, cropped custom samples, combined <code>.npz</code>, and unseen demo images.</li>
+          <li><code>app.py</code> &amp; <code>.streamlit/</code> — Interactive dark-themed web UI.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Directory Tree</h3>
+        <pre>Arabic_Number_Recognition/
+├── .streamlit/config.toml           # Dark UI theme config
+├── data/
+│   ├── raw_dataset/                 # MADBase 60k train + 10k test CSVs
+│   ├── raw_scans/                   # 0.jpeg .. 9.jpeg handwritten sheets
+│   ├── custom_samples/0..9/         # 948 cropped 28×28 PNGs
+│   ├── combined_dataset/            # arabic_digits_combined.npz
+│   └── demo_images/                 # Unseen multi-digit test photos
+├── models/
+│   ├── custom_cnn_best.pth          # 1.69 MB (1,770,991 bytes)
+│   └── resnet18_best.pth            # 42.73 MB (44,806,603 bytes)
+├── notebooks/
+│   ├── 01_dataset_preparation.ipynb
+│   ├── 02_train_custom_cnn.ipynb
+│   ├── 03_train_transfer_model.ipynb
+│   └── 04_evaluation_comparison.ipynb
+├── report/
+│   ├── model_comparison_metrics.csv
+│   ├── confusion_matrices_comparison.png
+│   ├── error_analysis_and_tradeoff.png
+│   └── resnet18_training_curves.png
+├── src/
+│   ├── __init__.py
+│   ├── architectures.py
+│   ├── preprocessing.py
+│   └── segmentation.py
+├── app.py
+├── requirements.txt
+└── README.md</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 6: DATASET OVERVIEW -->
+  <section class="slide" data-title="Dataset Overview">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Phase 1 • Data</span>
+        <h2 class="slide-title">Dataset Overview: MADBase + Custom Handwritten Samples</h2>
+      </div>
+      <div class="slide-num-badge">Slide 6 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>1. Base Dataset — MADBase (AUC)</h3>
+        <ul>
+          <li><strong>Source:</strong> Modified Arabic Handwritten Digits Database (<code>datacenter.aucegypt.edu/shazeem/</code>).</li>
+          <li><strong>Volume:</strong> <code>60,000</code> training images + <code>10,000</code> test images (perfectly balanced: <code>6,000</code> train &amp; <code>1,000</code> test per digit <code>0–9</code>).</li>
+          <li><strong>Format:</strong> Flattened <code>784</code>-pixel CSV rows reshaped to <code>28×28</code> grayscale <code>uint8</code>.</li>
+          <li><strong>Orientation Fix:</strong> Raw MADBase CSVs are stored in column-major order (transposed), corrected via <code>np.transpose(imgs, (0, 2, 1))</code>.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <h3>2. Custom Handwritten Samples (<code>948</code> Images)</h3>
+        <ul>
+          <li><strong>Why Merge?</strong> Real-world pen thickness, paper texture, and camera lighting differ from clean MADBase scans.</li>
+          <li><strong>Collection:</strong> 10 handwritten sheets (<code>data/raw_scans/0.jpeg</code>–<code>9.jpeg</code>) auto-cropped via OpenCV in <code>01_dataset_preparation.ipynb</code>.</li>
+          <li><strong>Preprocessing:</strong> Adaptive Gaussian thresholding + light <code>2×2</code> dilation + <code>prepare_digit_crop(..., pad_ratio=0.25)</code>.</li>
+        </ul>
+        <table style="margin-top:8px; font-size:12px;">
+          <tr><th>Digit</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th></tr>
+          <tr><td><strong>Count</strong></td><td>149</td><td>114</td><td>98</td><td>70</td><td>88</td><td>85</td><td>86</td><td>89</td><td>81</td><td>88</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 7: DATA PREPARATION & SPLITTING -->
+  <section class="slide" data-title="Data Preparation & Splitting">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Phase 1 • Leakage-Free Split</span>
+        <h2 class="slide-title">Data Preparation Pipeline &amp; Stratified Splitting</h2>
+      </div>
+      <div class="slide-num-badge">Slide 7 / 24</div>
+    </div>
+    <div class="card">
+      <h3>Unified Dataset Export (<code>data/combined_dataset/arabic_digits_combined.npz</code>)</h3>
+      <table>
+        <thead>
+          <tr><th>Split</th><th>MADBase Samples</th><th>Custom Samples</th><th>Total Images</th><th>Purpose</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Train Set</strong></td><td><code>54,000</code> (90% of 60k)</td><td><code>758</code> (80% of 948)</td><td><strong><code>54,758</code></strong></td><td>Model weight updates + <code>RandomAffine</code> augmentation</td></tr>
+          <tr><td><strong>Validation Set</strong></td><td><code>6,000</code> (10% of 60k)</td><td><code>95</code> (10% of 948)</td><td><strong><code>6,095</code></strong></td><td>Hyperparameter tuning &amp; <code>best.pth</code> checkpointing</td></tr>
+          <tr><td><strong>Unseen Test Set</strong></td><td><code>10,000</code> (official test)</td><td><code>95</code> (10% of 948)</td><td><strong><code>10,095</code></strong></td><td>Final locked evaluation (zero training/val overlap)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid-2" style="margin-top:16px;">
+      <div class="card emerald">
+        <h3>Zero Data Leakage Guarantees</h3>
+        <ul>
+          <li><code>train_test_split(..., random_state=42, stratify=...)</code> preserves exact class proportions across every split.</li>
+          <li>Official MADBase <code>10,000</code> test set is never merged into training or validation.</li>
+          <li>Data augmentation (<code>RandomAffine</code>) is applied <strong>exclusively</strong> on <code>train_dataset</code>, never on validation or test sets.</li>
+        </ul>
+      </div>
+      <div class="card violet">
+        <h3>Scan Extraction Guards (<code>01_dataset_preparation.ipynb</code>)</h3>
+        <ul>
+          <li>Contours exceeding <code>25%</code> of sheet width or height are rejected to ignore paper borders and shadows.</li>
+          <li>Per-digit thresholds: <code>min_area = 10, min_max_dim = 4</code> for <code>0</code>; <code>min_area = 40, min_max_dim = 15</code> for <code>1–9</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 8: OPENCV PREPROCESSING -->
+  <section class="slide" data-title="OpenCV Preprocessing">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Phase 2 • Computer Vision</span>
+        <h2 class="slide-title">OpenCV Preprocessing Deep Dive (<code>src/segmentation.py</code>)</h2>
+      </div>
+      <div class="slide-num-badge">Slide 8 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Step 1: Grayscale Conversion</h3>
+        <p><code>cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)</code></p>
+        <p><strong>Why:</strong> Collapses 3 color channels into single-channel luminance, eliminating color/ink tint variance and matching MADBase's grayscale domain.</p>
+      </div>
+      <div class="card">
+        <h3>Step 2: Gaussian Blur</h3>
+        <p><code>cv2.GaussianBlur(gray, (5, 5), 0)</code></p>
+        <p><strong>Why:</strong> Smooths high-frequency paper grain and camera sensor noise so thresholding does not fragment strokes into false contours.</p>
+      </div>
+      <div class="card emerald">
+        <h3>Step 3: Otsu Inverse Thresholding</h3>
+        <p><code>cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)</code></p>
+        <p><strong>Why:</strong> Automatically computes the optimal global separation threshold. Inversion ensures <strong>white digits (255) on black background (0)</strong>, with an auto-flip guard if <code>np.mean(thresh) &gt; 127</code>.</p>
+      </div>
+      <div class="card violet">
+        <h3>Step 4: Morphological Closing</h3>
+        <p><code>cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, ellipse_3x3, iterations=1)</code></p>
+        <p><strong>Why:</strong> Dilation followed by erosion bridges small pen-stroke gaps (e.g., curves of <code>٢</code>, <code>٣</code>, or <code>٤</code>) without inflating overall digit size.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 9: MULTI-DIGIT SEGMENTATION -->
+  <section class="slide" data-title="Multi-Digit Segmentation">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Phase 2 • Segmentation</span>
+        <h2 class="slide-title">Multi-Digit Contour Segmentation Pipeline</h2>
+      </div>
+      <div class="slide-num-badge">Slide 9 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Contour Detection &amp; Reading Order</h3>
+        <ol>
+          <li><strong>External Contours:</strong> <code>cv2.findContours(cleaned, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)</code> extracts outer digit boundaries, ignoring inner loops (such as the closed loop of <code>٥</code> or <code>٩</code>).</li>
+          <li><strong>Bounding Boxes:</strong> <code>x, y, w, h = cv2.boundingRect(cnt)</code> computes axis-aligned boxes.</li>
+          <li><strong>Noise Filtering:</strong> Keeps contours satisfying <code>w * h &gt;= min_area</code> (default <code>80</code>) and <code>h &gt;= 4</code>.</li>
+          <li><strong>Left-to-Right Sorting:</strong> <code>boxes.sort(key=lambda b: b[0])</code> orders digits by their horizontal <code>x</code> coordinate for natural number reading order.</li>
+        </ol>
+      </div>
+      <div class="card emerald">
+        <h3>Implementation Snippet (<code>src/segmentation.py</code>)</h3>
+        <pre>contours, _ = cv2.findContours(
+    cleaned, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+)
+boxes = []
+for cnt in contours:
+    x, y, w, h = cv2.boundingRect(cnt)
+    if w * h &gt;= min_area and h &gt;= 4:
+        boxes.append((x, y, w, h))
+
+# Sort left-to-right for multi-digit order
+boxes.sort(key=lambda b: b[0])</pre>
+        <p style="margin-top:10px;">Returns <strong>annotated BGR preview</strong> (green boxes + <code>#idx</code>), list of <strong>28×28 crops</strong>, and sorted <strong>bounding boxes</strong>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 10: ENGINEERING CHALLENGE & SOLUTION -->
+  <section class="slide" data-title="Zero Detection & Square Padding">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Engineering Solutions</span>
+        <h2 class="slide-title">Arabic Zero (<code>٠</code>) Detection &amp; Aspect-Preserving Square Padding</h2>
+      </div>
+      <div class="slide-num-badge">Slide 10 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card amber">
+        <h3>Challenge 1: Small Dot-Shaped Arabic Zero (<code>٠</code>)</h3>
+        <ul>
+          <li>Unlike Western <code>0</code>, the Arabic-Indic zero (<code>٠</code>) is written as a small dot — aggressive area filters easily discard it as dust.</li>
+          <li><strong>Solution in <code>segmentation.py</code>:</strong> Lowered height guard to <code>h &gt;= 4</code> and exposed an interactive <code>min_area</code> slider (<code>20–400</code>, default <code>80</code>) in <code>app.py</code>.</li>
+          <li><strong>Solution in <code>01_dataset_preparation.ipynb</code>:</strong> Dedicated relaxed thresholds for digit <code>0</code> (<code>min_area=10</code>, <code>min_max_dim=4</code>), successfully extracting <code>149</code> zero samples.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <h3>Challenge 2: Aspect-Ratio Distortion on Digit <code>١</code></h3>
+        <ul>
+          <li>Directly resizing a tall, thin digit <code>١</code> to <code>28×28</code> stretches it horizontally into a thick blob, causing misclassification.</li>
+          <li><strong>Solution:</strong> Compute square side <code>side = int(max(w, h) * (1 + pad_ratio))</code> centered at <code>(cx, cy)</code>, border-pad to exact square if clipped, then resize with <code>cv2.INTER_AREA</code>.</li>
+        </ul>
+        <div class="math-card" style="margin-top:10px;">
+          <h4>Worked Numerical Example (Digit <code>١</code>)</h4>
+          <p style="font-size:13.5px;">Suppose bounding box is <code>w = 8 px, h = 32 px</code> with <code>pad_ratio = 0.25</code>:<br/>
+          <code>side = int(max(8, 32) * (1.0 + 0.25)) = int(32 * 1.25) = 40 px</code>.<br/>
+          Crop a centered <code>40×40</code> square (<code>16 px</code> horizontal margin around the <code>8 px</code> stroke), then resize <code>40×40 → 28×28</code> — preserving the slender vertical shape of <code>١</code>!</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 11: CUSTOM CNN ARCHITECTURE -->
+  <section class="slide" data-title="CustomArabicCNN">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Model 1 • From Scratch</span>
+        <h2 class="slide-title">CustomArabicCNN Architecture (<code>src/architectures.py</code>)</h2>
+      </div>
+      <div class="slide-num-badge">Slide 11 / 24</div>
+    </div>
+    <div class="grid-2-1">
+      <div class="card">
+        <h3>Exact Layer-by-Layer Breakdown</h3>
+        <table>
+          <thead><tr><th>Block</th><th>Layers</th><th>Output Shape</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Input</strong></td><td>Grayscale normalized <code>[0, 1]</code></td><td><code>1 × 28 × 28</code></td></tr>
+            <tr><td><strong>Block 1</strong></td><td><code>Conv2d(1→32, k=3, p=1) → BN → ReLU → Conv2d(32→32, k=3, p=1) → BN → ReLU → MaxPool(2,2) → Dropout2d(0.15)</code></td><td><code>32 × 14 × 14</code></td></tr>
+            <tr><td><strong>Block 2</strong></td><td><code>Conv2d(32→64, k=3, p=1) → BN → ReLU → Conv2d(64→64, k=3, p=1) → BN → ReLU → MaxPool(2,2) → Dropout2d(0.20)</code></td><td><code>64 × 7 × 7</code></td></tr>
+            <tr><td><strong>Block 3</strong></td><td><code>Conv2d(64→128, k=3, p=1) → BN → ReLU → MaxPool(2,2)</code></td><td><code>128 × 3 × 3</code></td></tr>
+            <tr><td><strong>Classifier</strong></td><td><code>Flatten(1152) → Linear(1152→256) → BN1d(256) → ReLU → Dropout(0.40) → Linear(256→10)</code></td><td><code>10 logits</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card emerald">
+        <h3>Complexity &amp; Design Choices</h3>
+        <div class="kpi" style="margin-bottom:10px;"><div class="kpi-label">Total Parameters</div><div class="kpi-val">437,738</div><div class="kpi-sub">Checkpoint: 1.69 MB</div></div>
+        <ul>
+          <li><strong>Double 3×3 Convs</strong> in Blocks 1–2 capture local stroke curvature with fewer parameters than 5×5 kernels.</li>
+          <li><strong>BatchNorm2d / 1d</strong> stabilizes gradients and accelerates convergence.</li>
+          <li><strong>Progressive Dropout</strong> (<code>0.15 → 0.20 → 0.40</code>) prevents overfitting on <code>28×28</code> digits.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 12: RESNET18 TRANSFER LEARNING -->
+  <section class="slide" data-title="ResNet18 Transfer Learning">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Model 2 • Transfer Learning</span>
+        <h2 class="slide-title">ResNet18 Architecture &amp; Domain Adaptation</h2>
+      </div>
+      <div class="slide-num-badge">Slide 12 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card emerald">
+        <h3>Input Adaptation (Grayscale 28×28 → RGB 64×64)</h3>
+        <ul>
+          <li><strong>Channel Replication:</strong> <code>tensor.repeat(3, 1, 1)</code> converts 1-channel grayscale to 3-channel RGB-compatible input.</li>
+          <li><strong>Spatial Upsampling:</strong> <code>transforms.Resize((64, 64), antialias=True)</code> preserves spatial resolution through ResNet18's initial stride-2 <code>7×7</code> conv and stride-2 max-pool.</li>
+          <li><strong>ImageNet Normalization:</strong> Standardized using <code>mean=[0.485, 0.456, 0.406]</code>, <code>std=[0.229, 0.224, 0.225]</code>.</li>
+        </ul>
+      </div>
+      <div class="card violet">
+        <h3>Residual Skip Connections &amp; Head Replacement</h3>
+        <ul>
+          <li><strong>Backbone:</strong> Pretrained <code>models.resnet18(weights=ResNet18_Weights.DEFAULT)</code> with residual blocks $y = \mathcal{F}(x) + x$ mitigating vanishing gradients.</li>
+          <li><strong>Classifier Head (<code>get_transfer_model</code>):</strong> Replaced 1000-class ImageNet head with:
+            <pre>model.fc = nn.Sequential(
+    nn.Dropout(0.30),
+    nn.Linear(512, 10),
+)</pre>
+          </li>
+          <li><strong>Scale:</strong> <code>11,181,642</code> parameters (<code>42.73 MB</code> checkpoint).</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 13: MATHEMATICAL FOUNDATIONS -->
+  <section class="slide" data-title="Mathematical Foundations">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Theory &amp; Equations</span>
+        <h2 class="slide-title">Mathematical Foundations</h2>
+      </div>
+      <div class="slide-num-badge">Slide 13 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="math-card">
+        <h4>1. 2D Convolution &amp; Pooling Output Dimension</h4>
+        $$O = \left\lfloor \frac{W - K + 2P}{S} \right\rfloor + 1$$
+        <p style="font-size:13px;"><strong>Worked Example (Block 3 MaxPool):</strong> $W=7$, $K=2$, $P=0$, $S=2 \implies O = \lfloor \frac{7 - 2 + 0}{2} \rfloor + 1 = \lfloor 2.5 \rfloor + 1 = 3$ (<code>128 × 3 × 3</code>).</p>
+      </div>
+      <div class="math-card">
+        <h4>2. Softmax Probability &amp; Cross-Entropy Loss</h4>
+        $$P(y = k \mid x) = \frac{e^{z_k}}{\sum_{j=0}^{9} e^{z_j}}, \qquad \mathcal{L}_{\text{CE}} = -\sum_{k=0}^{9} y_k \log P(y = k \mid x)$$
+        <p style="font-size:13px;">Converts raw network logits $z_k$ into calibrated class probabilities for confidence display and penalizes incorrect predictions logarithmically.</p>
+      </div>
+      <div class="math-card">
+        <h4>3. ImageNet Channel Normalization</h4>
+        $$\hat{x}_c = \frac{x_c - \mu_c}{\sigma_c}, \quad c \in \{R, G, B\}$$
+        <p style="font-size:13px;">Aligns pixel distribution with pretrained ResNet18 filters using $\mu = [0.485, 0.456, 0.406]$ and $\sigma = [0.229, 0.224, 0.225]$.</p>
+      </div>
+      <div class="math-card">
+        <h4>4. Precision, Recall &amp; Macro F1-Score</h4>
+        $$P_k = \frac{TP_k}{TP_k + FP_k}, \quad R_k = \frac{TP_k}{TP_k + FN_k}, \quad \text{Macro F1} = \frac{1}{10}\sum_{k=0}^{9} \frac{2 P_k R_k}{P_k + R_k}$$
+        <p style="font-size:13px;">Treats all 10 Arabic-Indic digit classes equally regardless of slight custom-sample count differences.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 14: TRAINING STRATEGY & HYPERPARAMETERS -->
+  <section class="slide" data-title="Training Strategy">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Optimization</span>
+        <h2 class="slide-title">Training Strategy &amp; Hyperparameters</h2>
+      </div>
+      <div class="slide-num-badge">Slide 14 / 24</div>
+    </div>
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>Configuration</th><th>CustomArabicCNN (<code>02_train_custom_cnn.ipynb</code>)</th><th>ResNet18 (<code>03_train_transfer_model.ipynb</code>)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Optimizer</strong></td><td><code>Adam</code> (<code>lr = 1e-3</code>, <code>weight_decay = 1e-4</code>)</td><td><code>AdamW</code> (<code>lr = 3e-4</code>, <code>weight_decay = 1e-4</code>)</td></tr>
+          <tr><td><strong>LR Scheduler</strong></td><td><code>ReduceLROnPlateau(mode="max", factor=0.5, patience=2)</code></td><td><code>CosineAnnealingLR(T_max=10)</code></td></tr>
+          <tr><td><strong>Loss Function</strong></td><td><code>nn.CrossEntropyLoss()</code></td><td><code>nn.CrossEntropyLoss()</code></td></tr>
+          <tr><td><strong>Batch Size &amp; Epochs</strong></td><td>Batch <code>128</code> (<code>428</code> train batches) • <code>15</code> Epochs</td><td>Batch <code>128</code> (<code>428</code> train batches) • <code>10</code> Epochs</td></tr>
+          <tr><td><strong>Train Augmentation</strong></td><td><code>RandomAffine(degrees=10, translate=(0.08, 0.08), scale=(0.92, 1.08))</code></td><td><code>Resize(64,64)</code> + same <code>RandomAffine</code> + ImageNet Norm</td></tr>
+          <tr><td><strong>Checkpointing</strong></td><td>Best Val Acc: <strong><code>99.67%</code></strong> (Epoch 15) → <code>custom_cnn_best.pth</code></td><td>Best Val Acc: <strong><code>99.77%</code></strong> (Epoch 9) → <code>resnet18_best.pth</code></td></tr>
+          <tr><td><strong>Training Duration</strong></td><td><strong><code>8.09 minutes</code></strong> on CUDA GPU (~32s/epoch)</td><td><strong><code>13.92 minutes</code></strong> on CUDA GPU (~83s/epoch)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SLIDE 15: TRAINING & VALIDATION CURVES -->
+  <section class="slide" data-title="Training Curves">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Convergence</span>
+        <h2 class="slide-title">Training &amp; Validation Convergence Curves</h2>
+      </div>
+      <div class="slide-num-badge">Slide 15 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>CustomArabicCNN (15 Epochs — Logged Metrics)</h3>
+        <div class="fig-box" style="background:#0b132b; border-color:rgba(56,189,248,0.4); padding:10px;">
+          <svg viewBox="0 0 540 240" width="100%" aria-label="CustomArabicCNN Training Curves">
+            <!-- Accuracy & Loss Dual Chart -->
+            <rect x="0" y="0" width="540" height="240" fill="#0b132b" rx="8"/>
+            <!-- Left Plot: Loss (x: 45..250, y: 25..205) -->
+            <text x="148" y="16" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="middle">Loss Curve (15 Epochs)</text>
+            <line x1="45" y1="25" x2="45" y2="205" stroke="#475569" stroke-width="1"/>
+            <line x1="45" y1="205" x2="250" y2="205" stroke="#475569" stroke-width="1"/>
+            <text x="40" y="30" fill="#94a3b8" font-size="9" text-anchor="end">0.14</text>
+            <text x="40" y="115" fill="#94a3b8" font-size="9" text-anchor="end">0.07</text>
+            <text x="40" y="205" fill="#94a3b8" font-size="9" text-anchor="end">0.00</text>
+            <!-- Train Loss: 0.1296 -> 0.0247 -->
+            <polyline fill="none" stroke="#38bdf8" stroke-width="2.2"
+              points="45,38 59.6,149 74.3,158 88.9,163 103.6,166 118.2,167 132.9,170 147.5,169 162.1,171 176.8,171 191.4,174 206.1,170 220.7,173 235.4,173 250,173"/>
+            <!-- Val Loss: 0.0220 -> 0.0143 -->
+            <polyline fill="none" stroke="#fbbf24" stroke-width="2.2"
+              points="45,177 59.6,174 74.3,180 88.9,181 103.6,181 118.2,184 132.9,174 147.5,180 162.1,184 176.8,186 191.4,182 206.1,185 220.7,185 235.4,183 250,187"/>
+            <text x="195" y="45" fill="#38bdf8" font-size="9">● Train Loss</text>
+            <text x="195" y="58" fill="#fbbf24" font-size="9">■ Val Loss</text>
+
+            <!-- Right Plot: Acc (x: 305..520, y: 25..205) -->
+            <text x="412" y="16" fill="#34d399" font-size="11" font-weight="bold" text-anchor="middle">Accuracy Curve (96.5%–100%)</text>
+            <line x1="305" y1="25" x2="305" y2="205" stroke="#475569" stroke-width="1"/>
+            <line x1="305" y1="205" x2="520" y2="205" stroke="#475569" stroke-width="1"/>
+            <text x="300" y="30" fill="#94a3b8" font-size="9" text-anchor="end">100%</text>
+            <text x="300" y="115" fill="#94a3b8" font-size="9" text-anchor="end">98.2%</text>
+            <text x="300" y="205" fill="#94a3b8" font-size="9" text-anchor="end">96.5%</text>
+            <!-- Train Acc: 96.72 -> 99.27 -->
+            <polyline fill="none" stroke="#38bdf8" stroke-width="2.2"
+              points="305,194 320.4,88 335.7,81 351.1,77 366.4,70 381.8,69 397.1,66 412.5,69 427.9,66 443.2,66 458.6,60 473.9,65 489.3,64 504.6,61 520,63"/>
+            <!-- Val Acc: 99.33 -> 99.67 -->
+            <polyline fill="none" stroke="#34d399" stroke-width="2.2"
+              points="305,59 320.4,62 335.7,51 351.1,54 366.4,54 381.8,50 397.1,61 412.5,50 427.9,49 443.2,46 458.6,48 473.9,42 489.3,50 504.6,46 520,42"/>
+            <text x="440" y="165" fill="#38bdf8" font-size="9">● Train Acc (99.27%)</text>
+            <text x="440" y="178" fill="#34d399" font-size="9">■ Val Acc (99.67%)</text>
+          </svg>
+        </div>
+        <p class="fig-caption">Plotted from exact 15-epoch outputs in <code>02_train_custom_cnn.ipynb</code> (<code>custom_cnn_training_curves.png</code> was not yet exported to <code>report/</code>).</p>
+      </div>
+      <div class="card emerald">
+        <h3>ResNet18 (10 Epochs — <code>resnet18_training_curves.png</code>)</h3>
+        <div class="fig-box">
+          <img src="resnet18_training_curves.png" alt="ResNet18 Training Curves" />
+        </div>
+        <p class="fig-caption">Smooth convergence to <code>99.77%</code> Val Accuracy at Epoch 9 (<code>0.0095</code> Val Loss) with zero overfitting.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 16: OFFICIAL BENCHMARK TABLE -->
+  <section class="slide" data-title="Benchmark Comparison">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Phase 3 • Evaluation</span>
+        <h2 class="slide-title">Official Benchmark Comparison (<code>model_comparison_metrics.csv</code>)</h2>
+      </div>
+      <div class="slide-num-badge">Slide 16 / 24</div>
+    </div>
+    <div class="card">
+      <p style="margin-bottom:10px;">Evaluated on the exact same unseen held-out test split of <strong><code>10,095</code> images</strong> (<code>10,000</code> MADBase + <code>95</code> custom handwritten samples) on CPU in <code>04_evaluation_comparison.ipynb</code>:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th>Test Accuracy</th>
+            <th>Macro Precision</th>
+            <th>Macro Recall</th>
+            <th>Macro F1-Score</th>
+            <th>Parameters</th>
+            <th>Model Size</th>
+            <th>CPU Inference</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>CustomArabicCNN (Scratch)</strong></td>
+            <td><code>99.3066%</code></td>
+            <td><code>99.3092%</code></td>
+            <td><code>99.3074%</code></td>
+            <td><code>99.3078%</code></td>
+            <td><code>437,738</code></td>
+            <td><strong style="color:var(--cyan);">1.69 MB</strong></td>
+            <td><strong style="color:var(--amber);">1.7364 ms/img</strong></td>
+          </tr>
+          <tr>
+            <td><strong>ResNet18 (Transfer Learning)</strong></td>
+            <td><strong style="color:var(--emerald);">99.4056%</strong></td>
+            <td><strong style="color:var(--emerald);">99.4079%</strong></td>
+            <td><strong style="color:var(--emerald);">99.4061%</strong></td>
+            <td><strong style="color:var(--emerald);">99.4065%</strong></td>
+            <td><code>11,181,642</code></td>
+            <td><code>42.73 MB</code></td>
+            <td><code>14.6573 ms/img</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="grid-3" style="margin-top:16px;">
+      <div class="kpi"><div class="kpi-label">Accuracy Gain (ResNet18)</div><div class="kpi-val" style="color:var(--emerald)">+0.099%</div><div class="kpi-sub">10 fewer errors out of 10,095</div></div>
+      <div class="kpi"><div class="kpi-label">Storage Efficiency</div><div class="kpi-val">25.28×</div><div class="kpi-sub">CustomCNN is 25× lighter</div></div>
+      <div class="kpi"><div class="kpi-label">CPU Speedup</div><div class="kpi-val" style="color:var(--amber)">8.44×</div><div class="kpi-sub">CustomCNN faster per digit</div></div>
+    </div>
+  </section>
+
+  <!-- SLIDE 17: CONFUSION MATRICES -->
+  <section class="slide" data-title="Confusion Matrices">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Class-Level Analysis</span>
+        <h2 class="slide-title">Confusion Matrices Comparison (<code>confusion_matrices_comparison.png</code>)</h2>
+      </div>
+      <div class="slide-num-badge">Slide 17 / 24</div>
+    </div>
+    <div class="grid-2-1">
+      <div class="fig-box">
+        <img src="confusion_matrices_comparison.png" alt="Confusion Matrices Comparison" style="max-height:430px;" />
+      </div>
+      <div class="card">
+        <h3>Key Error Patterns Observed</h3>
+        <ul>
+          <li><strong>Strongest Diagonal:</strong> Digits <code>3, 6, 7, 9</code> exceed <code>99.5%–99.8%</code> accuracy on both models.</li>
+          <li><strong>Primary Confusion Pair (<code>0 ↔ 5</code>):</strong>
+            <ul>
+              <li><code>CustomArabicCNN</code>: <code>11</code> true <code>0</code>s predicted as <code>5</code>; <code>6</code> true <code>5</code>s as <code>0</code>.</li>
+              <li><code>ResNet18</code>: reduces <code>0 → 5</code> to <code>9</code> and <code>0 → 1</code> from <code>8</code> down to <code>4</code>.</li>
+            </ul>
+          </li>
+          <li><strong>Secondary Pairs:</strong> <code>4 ↔ 2</code> (<code>4</code> vs <code>5</code>) and <code>3 → 2</code> (<code>5</code> vs <code>2</code>) due to curved top strokes.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 18: EFFICIENCY TRADE-OFF & ERROR ANALYSIS -->
+  <section class="slide" data-title="Efficiency Trade-Off">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Trade-Off &amp; Errors</span>
+        <h2 class="slide-title">Efficiency Trade-Off &amp; Misclassified Samples</h2>
+      </div>
+      <div class="slide-num-badge">Slide 18 / 24</div>
+    </div>
+    <div class="grid-2-1">
+      <div class="fig-box">
+        <img src="error_analysis_and_tradeoff.png" alt="Efficiency Trade-off and Error Analysis" style="max-height:430px;" />
+      </div>
+      <div class="card violet">
+        <h3>Quantitative Ratios &amp; Hardest Cases</h3>
+        <ul>
+          <li><strong>Size Ratio:</strong> $42.73 / 1.69 = \mathbf{25.28\times}$ smaller checkpoint.</li>
+          <li><strong>Parameter Ratio:</strong> $11{,}181{,}642 / 437{,}738 = \mathbf{25.54\times}$ fewer weights.</li>
+          <li><strong>CPU Latency Ratio:</strong> $14.6573 / 1.7364 = \mathbf{8.44\times}$ faster inference.</li>
+          <li><strong>Bottom-Row Inspection:</strong> The 6 misclassified ResNet18 samples show extreme handwriting ambiguity — e.g., looped/open <code>0</code>s resembling <code>5</code>, and slanted <code>6</code>/<code>4</code> strokes resembling <code>1</code>/<code>2</code>.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 19: ENGINEERING DECISION GUIDE -->
+  <section class="slide" data-title="Decision Guide">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Deployment Strategy</span>
+        <h2 class="slide-title">Engineering Decision Guide: Which Model to Deploy?</h2>
+      </div>
+      <div class="slide-num-badge">Slide 19 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Choose <code>CustomArabicCNN</code> When:</h3>
+        <ul>
+          <li>Deploying on <strong>Edge, Mobile, or CPU-only servers</strong> with strict memory/latency budgets.</li>
+          <li>Processing <strong>real-time video streams</strong> or high-throughput batch OCR (<code>1.74 ms/img</code>).</li>
+          <li>App bundle size matters (<code>1.69 MB</code> vs. <code>42.73 MB</code>).</li>
+          <li><code>99.31%</code> accuracy is sufficient for interactive user-verified workflows.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <h3>Choose <code>ResNet18</code> When:</h3>
+        <ul>
+          <li>Running on <strong>Cloud GPU / Server backends</strong> where <code>14.66 ms/img</code> CPU latency is negligible.</li>
+          <li>Processing <strong>critical documents</strong> (financial forms, official IDs, automated grading) where every <code>0.10%</code> accuracy gain reduces manual review.</li>
+          <li>Input handwriting exhibits <strong>high stylistic variance</strong> or ambiguous loops (<code>0</code> vs <code>1</code>/<code>5</code>).</li>
+        </ul>
+      </div>
+    </div>
+    <div class="card amber" style="margin-top:16px;">
+      <h3>Hybrid Production Pattern</h3>
+      <p>Use <code>CustomArabicCNN</code> as the fast primary recognizer, and automatically escalate low-confidence crops (e.g., Softmax confidence <code>&lt; 90%</code>) to <code>ResNet18</code> for second-stage verification.</p>
+    </div>
+  </section>
+
+  <!-- SLIDE 20: INTERACTIVE WEB APPLICATION -->
+  <section class="slide" data-title="Streamlit Web App">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Phase 4 • Application</span>
+        <h2 class="slide-title">Interactive Web Application (<code>app.py</code>)</h2>
+      </div>
+      <div class="slide-num-badge">Slide 20 / 24</div>
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <h3>3 Live Input Modes</h3>
+        <ul>
+          <li><strong>📁 Upload Image:</strong> PNG, JPG, JPEG handwritten photos.</li>
+          <li><strong>✏️ Drawable Canvas:</strong> Interactive <code>st_canvas</code> (<code>760×240</code>) with adjustable pen thickness (<code>6–24 px</code>).</li>
+          <li><strong>📷 Live Camera:</strong> Direct webcam capture via <code>st.camera_input</code>.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <h3>Real-Time Controls &amp; Caching</h3>
+        <ul>
+          <li><code>@st.cache_resource</code> loads both PyTorch checkpoints once into memory.</li>
+          <li><strong>Inference Modes:</strong> Side-by-Side Comparison, CustomArabicCNN only, or ResNet18 only.</li>
+          <li><strong>OpenCV Sliders:</strong> <code>min_area</code> (<code>20–400</code>, default <code>80</code>) &amp; <code>pad_ratio</code> (<code>0.10–0.60</code>, default <code>0.25</code>).</li>
+        </ul>
+      </div>
+      <div class="card violet">
+        <h3>3-Tab Dark Glassmorphism UI</h3>
+        <ul>
+          <li><strong>Tab 1 — Live Recognition:</strong> Annotated bounding boxes, neon Arabic/Western result banner, latency, and per-digit <code>28×28</code> crop confidence bars.</li>
+          <li><strong>Tab 2 — Benchmarks:</strong> Interactive model selector, CSV table &amp; report figures.</li>
+          <li><strong>Tab 3 — Architecture:</strong> 4-stage pipeline summary.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 21: LIVE DEMO SHOWCASE -->
+  <section class="slide" data-title="Live Demo Showcase">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Real-World Verification</span>
+        <h2 class="slide-title">Live Demo Showcase (Unseen <code>data/demo_images/</code>)</h2>
+      </div>
+      <div class="slide-num-badge">Slide 21 / 24</div>
+    </div>
+    <div class="grid-3">
+      <div class="card">
+        <h3>1. Phone Number (11 Digits)</h3>
+        <div class="fig-box"><img src="../data/demo_images/demo_phone_number.jpeg" alt="Demo Phone Number" style="max-height:110px;" /></div>
+        <p style="margin-top:8px;"><strong>Detected:</strong> <code>11</code> digits (<code>764×237</code>, <code>min_area=50</code>)</p>
+        <p><strong>CustomCNN:</strong> <code>٠١٠٢٦٤٠٢٧٩٣</code> (<code>01026402793</code>)<br/>Conf: <code>99.95%</code> • CPU: <code>26.81 ms</code></p>
+        <p><strong>ResNet18:</strong> <code>٠١٠٢٦٤٠٢٧٩٣</code> (<code>01026402793</code>)<br/>Conf: <code>99.97%</code> • CPU: <code>244.98 ms</code></p>
+      </div>
+      <div class="card emerald">
+        <h3>2. Student ID (7 Digits)</h3>
+        <div class="fig-box"><img src="../data/demo_images/demo_student_id.jpeg" alt="Demo Student ID" style="max-height:110px;" /></div>
+        <p style="margin-top:8px;"><strong>Detected:</strong> <code>7</code> digits (<code>502×231</code>, <code>min_area=50</code>)</p>
+        <p><strong>CustomCNN:</strong> <code>٤٢٤١١١٥</code> (<code>4241115</code>)<br/>Conf: <code>99.98%</code> • CPU: <code>17.74 ms</code></p>
+        <p><strong>ResNet18:</strong> <code>٤٢٤١١١٥</code> (<code>4241115</code>)<br/>Conf: <code>99.97%</code> • CPU: <code>140.23 ms</code></p>
+      </div>
+      <div class="card violet">
+        <h3>3. Year 2026 (4 Digits)</h3>
+        <div class="fig-box"><img src="../data/demo_images/demo_year_2026.jpeg" alt="Demo Year 2026" style="max-height:110px;" /></div>
+        <p style="margin-top:8px;"><strong>Detected:</strong> <code>4</code> digits (<code>747×337</code>, <code>min_area=50</code>)</p>
+        <p><strong>CustomCNN:</strong> <code>٢٠٢٦</code> (<code>2026</code>)<br/>Conf: <code>99.99%</code> • CPU: <code>11.76 ms</code></p>
+        <p><strong>ResNet18:</strong> <code>٢٠٢٦</code> (<code>2026</code>)<br/>Conf: <code>100.00%</code> • CPU: <code>85.76 ms</code></p>
+      </div>
+    </div>
+    <p class="fig-caption">All 3 unseen multi-digit photos (22 total digits) were segmented and recognized with <strong>100% sequence accuracy</strong> by both models.</p>
+  </section>
+
+  <!-- SLIDE 22: LIMITATIONS & FUTURE WORK -->
+  <section class="slide" data-title="Limitations & Future Work">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Critical Review</span>
+        <h2 class="slide-title">Current Limitations &amp; Future Work</h2>
+      </div>
+      <div class="slide-num-badge">Slide 22 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card amber">
+        <h3>Current Technical Limitations</h3>
+        <ul>
+          <li><strong>Touching / Overlapping Digits:</strong> External contour segmentation merges connected digits into a single bounding box.</li>
+          <li><strong>Single-Line Assumption:</strong> Sorting strictly by <code>x</code> assumes horizontal single-line numbers, not multi-line tables.</li>
+          <li><strong>Global Otsu Thresholding in <code>app.py</code>:</strong> Strong directional shadows on paper can degrade Otsu binarization compared to adaptive thresholding.</li>
+        </ul>
+      </div>
+      <div class="card emerald">
+        <h3>High-Impact Future Roadmap</h3>
+        <ul>
+          <li><strong>End-to-End Object Detection (YOLOv8 / Faster R-CNN):</strong> Localize and classify touching or tilted digits in a single forward pass.</li>
+          <li><strong>Sequence Recognition (CRNN + CTC Loss):</strong> Decode arbitrary-length number strings without explicit contour splitting.</li>
+          <li><strong>Adaptive Thresholding &amp; Batch Inference:</strong> Integrate <code>binarize_paper_image()</code> as a UI toggle and batch crops into a single tensor call.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SLIDE 23: CONCLUSION -->
+  <section class="slide" data-title="Conclusion">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Summary</span>
+        <h2 class="slide-title">Conclusion &amp; Key Takeaways</h2>
+      </div>
+      <div class="slide-num-badge">Slide 23 / 24</div>
+    </div>
+    <div class="card emerald">
+      <h3>What We Achieved</h3>
+      <ul>
+        <li><strong>Complete Multi-Digit Pipeline:</strong> Built a modular OpenCV + PyTorch system capable of reading full handwritten Arabic-Indic numbers (<code>٠–٩</code>) from images, canvas drawings, and live camera feeds.</li>
+        <li><strong>Rigorous Data Engineering:</strong> Merged <code>70,000</code> MADBase digits with <code>948</code> custom handwritten samples using stratified, leakage-free splits (<code>10,095</code> unseen test images).</li>
+        <li><strong>Fair Architectural Benchmark:</strong> Demonstrated that <code>ResNet18</code> achieves peak accuracy (<strong><code>99.41%</code></strong>), while <code>CustomArabicCNN</code> delivers nearly identical accuracy (<strong><code>99.31%</code></strong>) with <strong><code>25.28×</code> smaller size</strong> (<code>1.69 MB</code>) and <strong><code>8.44×</code> faster CPU inference</strong> (<code>1.74 ms/img</code>).</li>
+        <li><strong>Real-World Validation:</strong> Verified <code>100%</code> sequence accuracy across unseen phone number, student ID, and year demo images.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- SLIDE 24: GITHUB & PROJECT LINKS -->
+  <section class="slide" data-title="Links & Credits">
+    <div class="slide-header">
+      <div>
+        <span class="slide-tag">Resources</span>
+        <h2 class="slide-title">GitHub Repository, Dataset Credits &amp; Tech Stack</h2>
+      </div>
+      <div class="slide-num-badge">Slide 24 / 24</div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Project Repository</h3>
+        <p style="font-size:15px;">Full source code, notebooks, checkpoints, and Streamlit app:</p>
+        <p style="margin:12px 0;">
+          <a href="https://github.com/El-shaba7/Arabic_Number_Recognition.git" target="_blank" style="color:#38bdf8; font-size:16px; font-weight:700; text-decoration:none; border-bottom:1px dashed #38bdf8;">
+            https://github.com/El-shaba7/Arabic_Number_Recognition.git
+          </a>
+        </p>
+        <pre>git clone https://github.com/El-shaba7/Arabic_Number_Recognition.git
+cd Arabic_Number_Recognition
+pip install -r requirements.txt
+streamlit run app.py</pre>
+      </div>
+      <div class="card emerald">
+        <h3>Dataset Credit &amp; Core Tech Stack</h3>
+        <ul>
+          <li><strong>MADBase Dataset:</strong><br/>
+            <a href="https://datacenter.aucegypt.edu/shazeem/" target="_blank" style="color:#34d399;">https://datacenter.aucegypt.edu/shazeem/</a>
+          </li>
+          <li><strong>Pretrained Backbone:</strong> <code>torchvision.models.resnet18</code> (ImageNet).</li>
+          <li><strong>Core Stack:</strong> Python 3.10+, PyTorch, Torchvision, OpenCV (<code>cv2</code>), NumPy, Pandas, Scikit-Learn, Matplotlib, Streamlit, <code>streamlit-drawable-canvas</code>.</li>
+        </ul>
+      </div>
+    </div>
+    <div style="text-align:center; margin-top:26px; color:var(--muted); font-size:14px;">
+      Thank you — Questions &amp; Live Demonstration
+    </div>
+  </section>
+
+</div>
+
+<!-- HUD Navigation -->
+<div class="hud">
+  <div class="hud-left">
+    <button class="nav-btn" onclick="prevSlide()">← Prev</button>
+    <button class="nav-btn" onclick="nextSlide()">Next →</button>
+    <span id="hudTitle" style="font-size:13px; color:#cbd5e1; margin-left:8px; font-weight:600;">Cover</span>
+  </div>
+  <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+  <div class="hud-right">
+    <span id="hudCounter" style="font-size:13px; color:#94a3b8; font-weight:700;">1 / 24</span>
+    <button class="nav-btn" onclick="window.print()">Print / PDF</button>
+  </div>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const hudTitle = document.getElementById('hudTitle');
+  const hudCounter = document.getElementById('hudCounter');
+  const progressBar = document.getElementById('progressBar');
+  let current = 0;
+
+  function showSlide(idx) {
+    current = Math.max(0, Math.min(slides.length - 1, idx));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    hudTitle.textContent = slides[current].dataset.title || '';
+    hudCounter.textContent = `${current + 1} / ${slides.length}`;
+    progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+  }
+
+  function nextSlide() { showSlide(current + 1); }
+  function prevSlide() { showSlide(current - 1); }
+
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', ' ', 'PageDown'].includes(e.key)) { e.preventDefault(); nextSlide(); }
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prevSlide(); }
+    else if (e.key === 'Home') { e.preventDefault(); showSlide(0); }
+    else if (e.key === 'End') { e.preventDefault(); showSlide(slides.length - 1); }
+  });
+
+  showSlide(0);
+</script>
+</body>
+</html>

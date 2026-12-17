@@ -5,7 +5,7 @@ import numpy as np
 
 def segment_digits_from_image(
     image_bgr: np.ndarray,
-    min_area: int = 80,
+    min_area: int = 50,
     pad_ratio: float = 0.25,
 ) -> Tuple[np.ndarray, List[np.ndarray], List[Tuple[int, int, int, int]]]:
     """
